@@ -821,6 +821,7 @@ function handleReset() {
   state.usedIndices = []; state.currentCard = null; state.gameRunning = false;
   scoreEl.textContent = '0'; roundEl.textContent = '1';
   if (scoreboardState) scoreboardState.active = false;
+  clearScoreboardState();
 }
 
 /* ----------------------------------------------------------------
@@ -877,6 +878,7 @@ updateTimerVisuals(TIMER_DURATION);
 ---------------------------------------------------------------- */
 
 const TEAM_COLORS = ['#ff6ec7', '#00e5bb', '#ffd700', '#ff7043', '#a78bfa', '#34d399'];
+const SCOREBOARD_STORAGE_KEY = 'scoreboard30sHAN';
 
 scoreboardState = {
   active:       false,
@@ -884,6 +886,55 @@ scoreboardState = {
   currentTeam:  0,
   pendingScore: 0
 };
+
+/* ----------------------------------------------------------------
+   OPSLAG (localStorage)
+---------------------------------------------------------------- */
+
+function saveScoreboardState() {
+  if (!scoreboardState.active) return;
+  localStorage.setItem(SCOREBOARD_STORAGE_KEY, JSON.stringify({
+    teams:             scoreboardState.teams,
+    currentTeam:       scoreboardState.currentTeam,
+    selectedTeamCount: selectedTeamCount,
+    usedIndices:       state.usedIndices,
+    selectedCategory:  state.selectedCategory
+  }));
+}
+
+function clearScoreboardState() {
+  localStorage.removeItem(SCOREBOARD_STORAGE_KEY);
+}
+
+function restoreScoreboardState() {
+  const raw = localStorage.getItem(SCOREBOARD_STORAGE_KEY);
+  if (!raw) return false;
+
+  try {
+    const data = JSON.parse(raw);
+    if (!data.teams || !data.teams.length) return false;
+
+    scoreboardState.teams       = data.teams;
+    scoreboardState.currentTeam = data.currentTeam || 0;
+    scoreboardState.active      = true;
+
+    selectedTeamCount    = data.selectedTeamCount || data.teams.length;
+    state.selectedCategory = data.selectedCategory || 'All';
+    state.usedIndices    = data.usedIndices || [];
+
+    filterBtns.forEach(b => b.classList.remove('filter-btn--active'));
+    const matchingFilterBtn = Array.from(filterBtns)
+      .find(b => b.dataset.category === state.selectedCategory);
+    (matchingFilterBtn || filterBtns[0]).classList.add('filter-btn--active');
+
+    state.filteredCards = getFilteredCards();
+    if (!state.filteredCards.length) state.filteredCards = [...CARDS];
+
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 /* ----------------------------------------------------------------
    DOM-REFERENTIES (scorebord)
@@ -955,6 +1006,8 @@ function startScoreboardGame() {
   if (!state.filteredCards.length) state.filteredCards = [...CARDS];
   state.usedIndices = [];
 
+  saveScoreboardState();
+
   teamSetupScreen.classList.remove('screen--active');
   playNextTeamCard();
 }
@@ -975,6 +1028,8 @@ function playNextTeamCard() {
   renderCard(card);
   resetTimerVisuals();
   gameScreen.classList.add('screen--active');
+
+  saveScoreboardState();
 }
 
 /* ----------------------------------------------------------------
@@ -1041,6 +1096,8 @@ function confirmScore() {
   renderScoresList();
   scoreEntryPanel.style.display = 'none';
   nextTeamPanel.style.display   = 'flex';
+
+  saveScoreboardState();
 }
 
 /* ----------------------------------------------------------------
@@ -1050,6 +1107,7 @@ function confirmScore() {
 function goNextTeam() {
   scoreboardState.currentTeam =
     (scoreboardState.currentTeam + 1) % scoreboardState.teams.length;
+  saveScoreboardState();
   scoreboardScreen.classList.remove('screen--active');
   playNextTeamCard();
 }
@@ -1096,10 +1154,20 @@ nextTeamBtn.addEventListener('click', goNextTeam);
 
 stopScoreboardBtn.addEventListener('click', () => {
   scoreboardState.active = false;
+  clearScoreboardState();
   stopTimer();
   removeTimesUpOverlay();
   scoreboardScreen.classList.remove('screen--active');
   gameScreen.classList.remove('screen--active');
   startScreen.classList.add('screen--active');
 });
+
+/* ----------------------------------------------------------------
+   HERSTEL NA REFRESH
+---------------------------------------------------------------- */
+
+if (restoreScoreboardState()) {
+  startScreen.classList.remove('screen--active');
+  playNextTeamCard();
+}
 
